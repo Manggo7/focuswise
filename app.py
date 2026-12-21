@@ -123,6 +123,7 @@ if kirim:
     pct = (data["skor_distraksi"] < skor).mean() * 100
     k3.metric("Lebih tinggi dari", f"{pct:.0f}% responden")
     st.info(DESKRIPSI[kategori])
+    st.caption(f"Rata-rata skor {len(data)} responden: {data['skor_distraksi'].mean():.0f}")
 
     g1, g2 = st.columns(2)
 
