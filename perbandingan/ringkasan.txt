@@ -1,0 +1,52 @@
+Data pembanding: data/raw2.csv  ->  10000 baris, 7 kolom
+Kolom: ['Age_Group', 'Daily_Screen_Time', 'Daily_Check_Frequency', 'Main_Purpose', 'Distraction_Level', 'Notification_Management', 'Productivity_Rating']
+  fitur dipakai: Daily_Screen_Time  (rentang angka)
+  fitur dipakai: Daily_Check_Frequency  (rentang angka)
+
+Kolom TIDAK dipakai sebagai fitur:
+  - Age_Group: usia: bukan fitur distraksi
+  - Main_Purpose: nominal / urutan tidak dikenal, contoh: ['Education / Work', 'workout', 'Social Media', 'Entertainment']
+  - Distraction_Level: nominal / urutan tidak dikenal, contoh: ['Very']
+  - Notification_Management: nominal / urutan tidak dikenal, contoh: ['I sometimes turn them OFF', 'I always keep them OFF', 'Notifications usually remain ON', 'I usually keep them OFF']
+  - Productivity_Rating: produktivitas: dipakai untuk validasi, bukan fitur
+
+Fitur dipakai: ['Daily_Screen_Time', 'Daily_Check_Frequency']  |  data lengkap: 10000 baris
+
+=== Pemeriksaan pola data (pembanding vs dataset utama) ===
+Rata-rata |korelasi| antar fitur : pembanding 0.580  |  utama (1.222) 0.268
+Rata-rata keseragaman jawaban    : pembanding 0.948  |  utama (1.222) 0.937
+Pola korelasi dan sebaran jawaban terlihat wajar untuk data survei.
+
+=== Pemilihan k ===
+k=2  inertia=    8989.9  silhouette=0.512
+k=3  inertia=    6495.4  silhouette=0.470
+k=4  inertia=    4539.1  silhouette=0.508
+k=5  inertia=    3740.3  silhouette=0.535
+k=6  inertia=    2994.8  silhouette=0.528
+k=7  inertia=    2302.7  silhouette=0.586
+k=8  inertia=    1813.4  silhouette=0.634
+
+=== Hasil K-Means (k=3) pada data pembanding ===
+        jumlah  persen  skor_distraksi
+Rendah    4784    47.8            16.4
+Sedang    3919    39.2            51.0
+Tinggi    1297    13.0            82.5
+
+Profil rata-rata fitur per kategori (0 = rendah, 1 = tinggi):
+                       Rendah  Sedang  Tinggi
+Daily_Screen_Time        0.16    0.56    0.65
+Daily_Check_Frequency    0.17    0.46    1.00
+
+=== Bandingkan dengan dataset utama (1.222 responden) ===
+        persen_utama  persen_pembanding  skor_utama  skor_pembanding
+Rendah          30.9               47.8        36.5             16.4
+Sedang          30.9               39.2        53.0             51.0
+Tinggi          38.2               13.0        72.3             82.5
+
+=== Validasi: kolom 'Productivity_Rating' (0-1, makin tinggi = makin produktif) ===
+Rendah    0.647
+Sedang    0.614
+Tinggi    0.585
+Korelasi Spearman skor distraksi vs produktivitas: -0.094 (negatif = makin terdistraksi, makin tidak produktif)
+
+Tersimpan di folder perbandingan/ : ringkasan.txt, elbow_silhouette_10k.html, dataset_10k_berlabel.csv
