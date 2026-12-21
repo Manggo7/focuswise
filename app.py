@@ -95,12 +95,17 @@ with st.form("kuesioner"):
         cfg = FITUR[fitur]
         label_pilihan = [p[0] for p in cfg["pilihan"]]
         with kolom[0 if i < len(DAFTAR_FITUR) // 2 else 1]:   # urutan tetap benar saat kolom menumpuk di HP
-            pilih = st.selectbox(cfg["pertanyaan"], label_pilihan, index=cfg["default"],
-                                 key=f"q_{fitur}")
-        jawaban[fitur] = next(p[2] for p in cfg["pilihan"] if p[0] == pilih)
+            pilih = st.selectbox(cfg["pertanyaan"], label_pilihan, index=None,
+                                 placeholder="Pilih jawaban...", key=f"q_{fitur}")
+        jawaban[fitur] = next((p[2] for p in cfg["pilihan"] if p[0] == pilih), None)
     kirim = st.form_submit_button("Analisis kebiasaanku", type="primary")
 
 if kirim:
+    belum = [FITUR[f]["nama"] for f in DAFTAR_FITUR if jawaban[f] is None]
+    if belum:
+        st.warning("Lengkapi dulu semua pertanyaan. Belum diisi: " + ", ".join(belum) + ".")
+        st.stop()
+
     user = pd.DataFrame([jawaban])[DAFTAR_FITUR]
     cluster = int(model.predict(scaler.transform(user))[0])
     kategori = label_map[cluster]
