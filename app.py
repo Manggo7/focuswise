@@ -294,12 +294,12 @@ if submitted:
 with st.expander("Sumber data dan batasan penelitian"):
     st.markdown(
         "**Dataset utama model:** Alveera Shaikh (2026), *Mobile Usage and Productivity Impact Dataset*, "
-        "10.000 respons survei, DOI: [10.17632/thjkkj45fg.1](https://doi.org/10.17632/thjkkj45fg.1). "
+        "10.000 respons survei, https://data.mendeley.com/datasets/thjkkj45fg/1. "
         "Dataset berisi screen time, frekuensi mengecek HP, persepsi distraksi, pengelolaan notifikasi, dan rating produktivitas."
     )
     st.markdown(
         "**Referensi pendukung PMPU:** Gao dkk. (2024), *Data for developing computerized adaptive testing of problematic mobile phone use*, "
-        "DOI: [10.5281/zenodo.10625336](https://doi.org/10.5281/zenodo.10625336). "
+        "https://zenodo.org/records/10625336. "
         "Studi tersebut mengukur problematic mobile phone use dengan beberapa instrumen psikologis berbahasa Mandarin; "
         "konstruk ini berkaitan dengan, tetapi tidak sama dengan, distraksi digital yang diukur pada aplikasi ini."
     )
