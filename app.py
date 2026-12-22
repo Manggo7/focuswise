@@ -32,7 +32,7 @@ st.markdown(
         .block-container {padding: 1.2rem .85rem 2rem .85rem;}
         h1 {font-size: 1.8rem !important;}
       }
-      div[data-testid="stFormSubmitButton"] button {width: 100%; min-height: 3rem;}
+      div.st-key-tombol_analisis button {width: 100%; min-height: 3rem;}
     </style>
     """,
     unsafe_allow_html=True,
@@ -71,7 +71,16 @@ def build_recommendations(model_values, context_values):
     return recommendations
 
 
+def simpan_jawaban(key):
+    st.session_state["jawaban_tersimpan"][key] = st.session_state[key]
+
+
 def render_selectbox(label, options, help_text, key):
+    # Streamlit menghapus nilai widget saat pindah halaman, jadi salinannya
+    # disimpan terpisah lalu dikembalikan ketika halaman ini dibuka lagi.
+    saved = st.session_state.setdefault("jawaban_tersimpan", {})
+    if key not in st.session_state and key in saved:
+        st.session_state[key] = saved[key]
     option_labels = [item[0] for item in options]
     selected = st.selectbox(
         label,
@@ -80,6 +89,8 @@ def render_selectbox(label, options, help_text, key):
         placeholder="Pilih jawaban...",
         help=help_text,
         key=key,
+        on_change=simpan_jawaban,
+        args=(key,),
     )
     label_to_value = {option_label: value for option_label, value in options}
     return label_to_value.get(selected)
@@ -124,7 +135,7 @@ model_answers = {}
 context_answers = {}
 question_number = 1
 
-with st.form("focuswise_questionnaire"):
+with st.container(border=True):
     st.subheader("Kuesioner Kebiasaan Digital")
     st.caption("Jawab berdasarkan kebiasaanmu dalam 7 hari terakhir agar jawaban lebih konsisten.")
 
@@ -155,7 +166,7 @@ with st.form("focuswise_questionnaire"):
             question_number += 1
         st.divider()
 
-    submitted = st.form_submit_button("Analisis kebiasaan digital", type="primary")
+    submitted = st.button("Analisis kebiasaan digital", type="primary", key="tombol_analisis", use_container_width=True)
 
 if submitted:
     unanswered = []
@@ -171,7 +182,16 @@ if submitted:
             f"Masih ada {len(unanswered)} pertanyaan yang belum dijawab. Lengkapi seluruh {TOTAL_SURVEY_QUESTIONS} pertanyaan sebelum analisis."
         )
         st.write(", ".join(unanswered))
-        st.stop()
+        st.session_state.pop("hasil_analisis", None)
+    else:
+        # Simpan jawaban yang dianalisis agar hasilnya tetap tampil.
+        st.session_state["hasil_analisis"] = (dict(model_answers), dict(context_answers))
+
+if "hasil_analisis" in st.session_state:
+    saved_model, saved_context = st.session_state["hasil_analisis"]
+    if (saved_model, saved_context) != (model_answers, context_answers):
+        st.info("Jawaban sudah diubah. Klik tombol analisis lagi untuk memperbarui hasil.")
+    model_answers, context_answers = saved_model, saved_context
 
     user = pd.DataFrame([{key: int(model_answers[key]) for key in FEATURE_KEYS}], columns=FEATURE_KEYS)
     score = float(score_distraction(user).iloc[0])
