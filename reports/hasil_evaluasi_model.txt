@@ -1,0 +1,44 @@
+HASIL EVALUASI MODEL FOCUSWISE
+====================================
+Jumlah respons: 10.000
+Pola baris lengkap unik: 4615
+Kemunculan ulang pola baris lengkap: 5385
+Fitur: durasi layar, frekuensi cek HP, persepsi distraksi, pengelolaan notifikasi.
+Skor: rata-rata empat fitur ordinal (0-4) x 25; K-Means diterapkan pada skor 0-100.
+k final: 3 (dipilih agar UI menampilkan tiga kategori; bukan silhouette tertinggi).
+Silhouette k=3: 0.568
+ARI bootstrap rata-rata: 0.990
+ARI bootstrap minimum: 0.653
+Korelasi Spearman skor vs produktivitas: -0.288
+Monotonicity violations: 0 dari 625 kombinasi.
+
+KANDIDAT k
+k=2: inertia=1129001.04; silhouette=0.583
+k=3: inertia=578988.41; silhouette=0.568
+k=4: inertia=336674.44; silhouette=0.593
+k=5: inertia=221458.40; silhouette=0.621
+k=6: inertia=163903.41; silhouette=0.627
+
+DISTRIBUSI KATEGORI
+Rendah: 2.504 (25.0%)
+Sedang: 4.969 (49.7%)
+Tinggi: 2.527 (25.3%)
+
+RATA-RATA PRODUKTIVITAS (SKALA 1-5)
+Rendah: 3.96
+Sedang: 3.47
+Tinggi: 3.12
+
+BATASAN
+- Dataset multi-kelompok usia, bukan khusus mahasiswa Indonesia.
+- Data merupakan laporan diri; bukan data sensor perangkat.
+- Pola jawaban identik tidak dihapus karena tidak ada ID responden.
+- Korelasi produktivitas bersifat asosiasi, bukan kausalitas.
+- Kategori adalah pengelompokan relatif, bukan diagnosis atau cutoff universal.
+- Dataset Zenodo/PMPU dipertahankan sebagai referensi, bukan training model distraksi.
+
+
+KUESIONER APLIKASI
+- Total 12 pertanyaan: 4 pertanyaan inti sesuai fitur dataset dan 8 pertanyaan kontekstual.
+- Hanya 4 pertanyaan inti yang membentuk indeks dan menjadi input prediksi K-Means.
+- 8 pertanyaan tambahan digunakan untuk pola kebiasaan belajar dan rekomendasi, bukan input model karena tidak tersedia padanan variabel pada dataset training.

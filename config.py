@@ -1,171 +1,195 @@
+"""Konfigurasi FocusWise.
+
+Model utama sekarang mengukur indeks distraksi digital dari empat indikator
+survei pada dataset 10.000 respons: screen time, frekuensi mengecek HP,
+persepsi distraksi, dan pengelolaan notifikasi.
+
+Setiap indikator dipetakan ke skala ordinal 0-4. Skor komposit 0-100 adalah
+rata-rata berbobot sama. Ini indeks operasional untuk refleksi, bukan skala
+psikometrik klinis yang telah tervalidasi.
 """
-Konfigurasi fitur FocusWise.
-Dipakai bersama oleh prepare_data.py, train_model.py, dan app.py
-supaya kolom dataset, pertanyaan di form, dan model selalu sinkron.
 
-Setiap fitur punya daftar pilihan: (label di form, jawaban asli di dataset, nilai angka).
-Semua fitur dibuat searah: nilai LEBIH TINGGI = LEBIH BANYAK distraksi.
-Khusus "jarang_istirahat" skalanya dibalik, karena sering istirahat dari layar itu baik.
-"""
-
-SKALA_FREKUENSI_5 = ["Never", "Rarely", "Sometimes", "Often"]
-
-FITUR = {
+FEATURES = {
     "durasi_layar": {
-        "prefix": "Q3",
-        "nama": "Durasi layar",
-        "pertanyaan": "Rata-rata berapa lama kamu menatap layar (HP, laptop, tablet) per hari?",
-        "pilihan": [
-            ("Kurang dari 2 jam", "Less than 2 hours", 1),
-            ("2-4 jam", "2–4 hours", 3),
-            ("4-6 jam", "4–6 hours", 5),
-            ("6-8 jam", "6–8 hours", 7),
-            ("Lebih dari 8 jam", "More than 8 hours", 9),
+        "source_column": "Daily_Screen_Time",
+        "name": "Durasi penggunaan HP",
+        "short_name": "Durasi layar",
+        "question": "Dalam sehari, berapa lama rata-rata kamu menggunakan HP?",
+        "help": "Pilih perkiraan total screen time harian.",
+        "mapping": {
+            "Less than 2 hours": 0,
+            "2-4 hours": 1,
+            "4-6 hours": 2,
+            "6-8 hours": 3,
+            "More than 8 hours": 4,
+        },
+        "options": [
+            ("Kurang dari 2 jam", 0),
+            ("2–4 jam", 1),
+            ("4–6 jam", 2),
+            ("6–8 jam", 3),
+            ("Lebih dari 8 jam", 4),
         ],
-        "default": 2,
-        "tips": "Atur batas waktu layar harian lewat Screen Time (iPhone) atau Digital Wellbeing (Android).",
+        "tip": "Coba tetapkan batas screen time untuk aplikasi non-akademik dan buat jeda layar di antara sesi belajar.",
     },
-    "durasi_sosmed": {
-        "prefix": "Q4",
-        "nama": "Media sosial",
-        "pertanyaan": "Berapa lama kamu memakai media sosial per hari?",
-        "pilihan": [
-            ("Kurang dari 1 jam", "Less than 1 hour", 0.5),
-            ("1-2 jam", "1–2 hours", 1.5),
-            ("2-3 jam", "2–3 hours", 2.5),
-            ("3-5 jam", "3–5 hours", 4),
-            ("Lebih dari 5 jam", "More than 5 hours", 6),
+    "frekuensi_cek": {
+        "source_column": "Daily_Check_Frequency",
+        "name": "Frekuensi mengecek HP",
+        "short_name": "Cek HP",
+        "question": "Kira-kira berapa kali kamu mengecek HP dalam sehari?",
+        "help": "Hitung kebiasaan membuka atau memeriksa HP, termasuk tanpa tujuan tertentu.",
+        "mapping": {
+            "Less than 5 times": 0,
+            "5-15 times": 1,
+            "16-30 times": 2,
+            "31-50 times": 3,
+            "More than 50 times": 4,
+        },
+        "options": [
+            ("Kurang dari 5 kali", 0),
+            ("5–15 kali", 1),
+            ("16–30 kali", 2),
+            ("31–50 kali", 3),
+            ("Lebih dari 50 kali", 4),
         ],
-        "default": 1,
-        "tips": "Batasi media sosial dengan app limit, misalnya 1 jam per hari, dan logout saat jam belajar.",
+        "tip": "Tentukan waktu khusus untuk memeriksa pesan, misalnya setiap selesai satu sesi belajar, bukan setiap beberapa menit.",
     },
-    "cek_tanpa_alasan": {
-        "prefix": "Q6",
-        "nama": "Cek HP tanpa alasan",
-        "pertanyaan": "Seberapa sering kamu mengecek HP tanpa ada notifikasi atau alasan tertentu?",
-        "pilihan": [
-            ("Tidak pernah", "Never", 0),
-            ("Jarang", "Rarely", 1),
-            ("Kadang-kadang", "Sometimes", 2),
-            ("Sering", "Often", 3),
-            ("Sangat sering", "Very often", 4),
+    "persepsi_distraksi": {
+        "source_column": "Distraction_Level",
+        "name": "Distraksi yang dirasakan",
+        "short_name": "Distraksi dirasakan",
+        "question": "Seberapa besar penggunaan HP terasa mengganggu aktivitas atau fokusmu?",
+        "help": "Jawab berdasarkan pengalaman sehari-hari, termasuk saat belajar atau mengerjakan tugas.",
+        "mapping": {
+            "Not at all": 0,
+            "Slightly": 1,
+            "Moderately": 2,
+            "Very": 3,
+            "Extremely": 4,
+        },
+        "options": [
+            ("Tidak mengganggu", 0),
+            ("Sedikit", 1),
+            ("Cukup", 2),
+            ("Sangat", 3),
+            ("Sangat mengganggu", 4),
         ],
-        "default": 2,
-        "tips": "Jauhkan HP dari meja belajar (tas atau ruangan lain) supaya tidak refleks mengeceknya.",
+        "tip": "Saat mulai belajar, letakkan HP di luar jangkauan dan gunakan satu target kecil untuk setiap sesi fokus.",
     },
-    "hp_sebelum_tidur": {
-        "prefix": "Q7",
-        "nama": "HP sebelum tidur",
-        "pertanyaan": "Seberapa sering kamu memakai HP dalam 30 menit sebelum tidur?",
-        "pilihan": [
-            ("Tidak pernah", "Never", 0),
-            ("Jarang", "Rarely", 1),
-            ("Sesekali", "Occasionally", 2),
-            ("Kadang-kadang", "Sometimes", 3),
-            ("Sering", "Often", 4),
-            ("Setiap hari", "Every day", 5),
+    "pengelolaan_notifikasi": {
+        "source_column": "Notification_Management",
+        "name": "Pengelolaan notifikasi",
+        "short_name": "Notifikasi",
+        "question": "Bagaimana kebiasaanmu mengatur notifikasi HP?",
+        "help": "Nilai lebih tinggi berarti notifikasi lebih sering dibiarkan aktif.",
+        "mapping": {
+            "I always keep them OFF": 0,
+            "I usually keep them OFF": 1,
+            "I sometimes turn them OFF": 2,
+            "Notifications usually remain ON": 3,
+            "Notifications always remain ON": 4,
+        },
+        "options": [
+            ("Selalu dimatikan", 0),
+            ("Biasanya dimatikan", 1),
+            ("Kadang-kadang dimatikan", 2),
+            ("Biasanya tetap aktif", 3),
+            ("Selalu tetap aktif", 4),
         ],
-        "default": 3,
-        "tips": "Hindari HP 30-60 menit sebelum tidur supaya tidur lebih nyenyak dan fokus esok hari lebih baik.",
-    },
-    "cek_saat_bangun": {
-        "prefix": "Q8",
-        "nama": "Cek HP saat bangun",
-        "pertanyaan": "Seberapa sering kamu mengecek HP dalam 15 menit setelah bangun tidur?",
-        "pilihan": [
-            ("Tidak pernah", "Never", 0),
-            ("Jarang", "Rarely", 1),
-            ("Kadang-kadang", "Sometimes", 2),
-            ("Sering", "Often", 3),
-            ("Setiap hari", "Every day", 4),
-        ],
-        "default": 2,
-        "tips": "Letakkan HP jauh dari tempat tidur dan mulai pagi dengan aktivitas lain dulu (air putih, peregangan).",
-    },
-    "jarang_istirahat": {
-        "prefix": "Q9",
-        "nama": "Jarang istirahat layar",
-        "pertanyaan": "Seberapa sering kamu sengaja istirahat dari layar di tengah hari?",
-        "pilihan": [  # skala dibalik: makin jarang istirahat, makin tinggi nilainya
-            ("Tidak pernah", "Never", 4),
-            ("Jarang", "Rarely", 3),
-            ("Kadang-kadang", "Sometimes", 2),
-            ("Sering", "Often", 1),
-            ("Sangat sering", "Very often", 0),
-        ],
-        "default": 2,
-        "tips": "Pakai teknik Pomodoro: 25 menit fokus, 5 menit istirahat tanpa layar.",
-    },
-    "sering_terganggu": {
-        "prefix": "Q11",
-        "nama": "Terganggu saat mengerjakan tugas",
-        "pertanyaan": "Seberapa sering HP/layar mengganggumu saat mengerjakan hal penting?",
-        "pilihan": [
-            ("Tidak pernah", "Never", 0),
-            ("Jarang", "Rarely", 1),
-            ("Kadang-kadang", "Sometimes", 2),
-            ("Sering", "Often", 3),
-            ("Selalu", "Always", 4),
-        ],
-        "default": 2,
-        "tips": "Aktifkan Do Not Disturb / Focus Mode saat belajar dan matikan notifikasi yang tidak penting.",
-    },
-    "lewat_waktu": {
-        "prefix": "Q12",
-        "nama": "Pakai HP lebih lama dari niat",
-        "pertanyaan": "Seberapa sering kamu memakai HP lebih lama dari yang kamu rencanakan?",
-        "pilihan": [
-            ("Tidak pernah", "Never", 0),
-            ("Sesekali", "Occasionally", 1),
-            ("Kadang-kadang", "Sometimes", 2),
-            ("Sering", "Often", 3),
-            ("Selalu", "Always", 4),
-        ],
-        "default": 2,
-        "tips": "Pasang timer atau app limit sebelum membuka aplikasi yang membuat lupa waktu.",
+        "tip": "Matikan notifikasi yang tidak penting dan aktifkan Focus Mode atau Do Not Disturb selama belajar.",
     },
 }
 
-DAFTAR_FITUR = list(FITUR.keys())
-NAMA_FITUR = [FITUR[f]["nama"] for f in DAFTAR_FITUR]
-
-# Kolom Q14 (penilaian wellbeing digital) TIDAK dipakai sebagai fitur.
-# Hanya dipakai untuk memeriksa apakah cluster masuk akal.
-KOLOM_VALIDASI = "Q14"
 
 
-def nilai_min_max(fitur):
-    nilai = [p[2] for p in FITUR[fitur]["pilihan"]]
-    return min(nilai), max(nilai)
+# Delapan pertanyaan tambahan memperkaya refleksi dan rekomendasi personal.
+# Pertanyaan ini TIDAK masuk ke prediksi K-Means, karena dataset training hanya
+# menyediakan satu variabel untuk masing-masing dari empat indikator inti.
+FREQUENCY_OPTIONS = [
+    ("Tidak pernah", 0),
+    ("Jarang", 1),
+    ("Kadang-kadang", 2),
+    ("Sering", 3),
+    ("Sangat sering", 4),
+]
 
-
-def normalisasi(fitur, nilai):
-    """Ubah nilai fitur ke skala 0-1 (0 = paling rendah distraksi, 1 = paling tinggi)."""
-    lo, hi = nilai_min_max(fitur)
-    return (nilai - lo) / (hi - lo)
-
-
-def normalisasi_df(df):
-    """Normalisasi 0-1 untuk semua kolom fitur di DataFrame."""
-    hasil = df[DAFTAR_FITUR].copy()
-    for f in DAFTAR_FITUR:
-        hasil[f] = normalisasi(f, hasil[f])
-    return hasil
-
-
-def skor_distraksi(df_norm):
-    """Skor distraksi 0-100 = rata-rata semua fitur ternormalisasi."""
-    return df_norm[DAFTAR_FITUR].mean(axis=1) * 100
-
-
-# Nama singkat untuk label grafik radar (supaya tidak terpotong di layar HP)
-NAMA_SINGKAT = {
-    "durasi_layar": "Layar",
-    "durasi_sosmed": "Sosmed",
-    "cek_tanpa_alasan": "Cek tanpa alasan",
-    "hp_sebelum_tidur": "HP pra-tidur",
-    "cek_saat_bangun": "Cek bangun",
-    "jarang_istirahat": "Jarang jeda",
-    "sering_terganggu": "Terganggu",
-    "lewat_waktu": "Lewat waktu",
+CONTEXT_QUESTIONS = {
+    "scroll_lebih_lama": {
+        "name": "Menggunakan aplikasi lebih lama dari rencana",
+        "question": "Saat membuka aplikasi di HP, seberapa sering kamu menggunakannya lebih lama dari yang awalnya direncanakan?",
+        "help": "Pikirkan kebiasaan scrolling, menonton video, bermain gim, atau membuka media sosial.",
+        "tip": "Gunakan batas waktu aplikasi atau timer, lalu tentukan kegiatan yang akan dilakukan setelah timer selesai.",
+    },
+    "nonakademik_saat_belajar": {
+        "name": "Membuka aplikasi non-akademik saat belajar",
+        "question": "Saat belajar atau mengerjakan tugas, seberapa sering kamu membuka aplikasi non-akademik seperti media sosial, video, atau gim?",
+        "help": "Pilih berdasarkan kebiasaan ketika sedang memiliki target belajar atau tugas.",
+        "tip": "Pisahkan waktu belajar dan hiburan. Simpan aplikasi hiburan di folder lain dan jadwalkan waktu khusus untuk membukanya.",
+    },
+    "cek_tanpa_tujuan": {
+        "name": "Mengecek HP tanpa tujuan yang jelas",
+        "question": "Seberapa sering kamu membuka atau mengecek HP tanpa tujuan yang jelas, meskipun tidak ada pesan atau notifikasi masuk?",
+        "help": "Contohnya membuka layar secara spontan karena terbiasa, bukan karena ada kebutuhan tertentu.",
+        "tip": "Sebelum membuka HP, tentukan tujuan singkat. Setelah selesai, langsung kunci layar dan kembali ke aktivitas.",
+    },
+    "cek_di_tengah_belajar": {
+        "name": "Menghentikan belajar untuk mengecek HP",
+        "question": "Saat sedang belajar, seberapa sering kamu menghentikan aktivitas untuk mengecek HP?",
+        "help": "Termasuk berhenti membaca, menulis, mengikuti kelas, atau mengerjakan soal untuk melihat HP.",
+        "tip": "Coba tentukan waktu khusus untuk mengecek pesan, misalnya setelah satu sesi belajar selesai.",
+    },
+    "notif_menginterupsi": {
+        "name": "Notifikasi mengganggu alur belajar",
+        "question": "Seberapa sering notifikasi HP membuatmu berhenti atau kehilangan alur ketika sedang belajar?",
+        "help": "Pertimbangkan notifikasi pesan, media sosial, gim, belanja, atau aplikasi lainnya.",
+        "tip": "Aktifkan Do Not Disturb atau Focus Mode dan izinkan hanya notifikasi penting selama belajar.",
+    },
+    "sulit_kembali_fokus": {
+        "name": "Sulit kembali fokus setelah mengecek HP",
+        "question": "Setelah mengecek HP, seberapa sering kamu kesulitan kembali fokus pada materi atau tugas yang sedang dikerjakan?",
+        "help": "Pikirkan apakah kamu perlu waktu lama untuk kembali memahami atau melanjutkan pekerjaan.",
+        "tip": "Sebelum mengambil HP, catat langkah berikutnya pada tugas. Setelah selesai, gunakan catatan itu untuk kembali bekerja.",
+    },
+    "hp_dalam_jangkauan": {
+        "name": "HP berada dekat saat belajar",
+        "question": "Saat belajar, seberapa sering HP berada di atas meja atau dalam jangkauan tangan sehingga mudah diambil?",
+        "help": "Jawab berdasarkan kebiasaan ketika belajar mandiri maupun mengikuti kelas.",
+        "tip": "Letakkan HP di tas atau tempat yang tidak langsung terlihat dan tidak mudah dijangkau selama sesi fokus.",
+    },
+    "mode_fokus_tidak_aktif": {
+        "name": "Tidak mengaktifkan mode fokus",
+        "question": "Saat belajar, seberapa sering notifikasi yang tidak penting tetap aktif karena kamu tidak mengaktifkan mode fokus atau mode senyap?",
+        "help": "Nilai tinggi berarti kamu lebih sering membiarkan gangguan notifikasi tetap terbuka saat belajar.",
+        "tip": "Buat jadwal Focus Mode otomatis sesuai jam kuliah atau waktu belajar agar tidak perlu mengaturnya berulang kali.",
+    },
 }
+
+CONTEXT_QUESTIONS_BY_FEATURE = {
+    "durasi_layar": ["scroll_lebih_lama", "nonakademik_saat_belajar"],
+    "frekuensi_cek": ["cek_tanpa_tujuan", "cek_di_tengah_belajar"],
+    "persepsi_distraksi": ["notif_menginterupsi", "sulit_kembali_fokus"],
+    "pengelolaan_notifikasi": ["hp_dalam_jangkauan", "mode_fokus_tidak_aktif"],
+}
+
+TOTAL_SURVEY_QUESTIONS = len(FEATURES) + len(CONTEXT_QUESTIONS)
+
+FEATURE_KEYS = list(FEATURES.keys())
+FEATURE_NAMES = [FEATURES[key]["name"] for key in FEATURE_KEYS]
+RAW_FILE = "data/raw_distraction_10k.csv"
+PROCESSED_FILE = "data/dataset.csv"
+LABELED_FILE = "data/dataset_berlabel.csv"
+MODEL_FILE = "model/kmeans.pkl"
+LABEL_MAP_FILE = "model/label_map.pkl"
+EVALUATION_FILE = "model/evaluasi.json"
+FINAL_K = 3
+CATEGORY_ORDER = ["Rendah", "Sedang", "Tinggi"]
+CATEGORY_COLORS = {
+    "Rendah": "#2E8B57",
+    "Sedang": "#D18B16",
+    "Tinggi": "#C74747",
+}
+
+
+def score_distraction(frame):
+    """Hitung indeks 0-100 dari fitur ordinal 0-4 dengan bobot sama."""
+    return frame[FEATURE_KEYS].mean(axis=1) * 25

@@ -1,204 +1,310 @@
+import json
+from pathlib import Path
+
 import joblib
 import pandas as pd
-import plotly.graph_objects as go
+import plotly.express as px
 import streamlit as st
-from sklearn.decomposition import PCA
 
-from config import (DAFTAR_FITUR, FITUR, NAMA_SINGKAT, normalisasi_df,
-                    skor_distraksi)
+from config import (
+    CATEGORY_COLORS,
+    CATEGORY_ORDER,
+    CONTEXT_QUESTIONS,
+    CONTEXT_QUESTIONS_BY_FEATURE,
+    FEATURES,
+    FEATURE_KEYS,
+    FREQUENCY_OPTIONS,
+    LABELED_FILE,
+    MODEL_FILE,
+    TOTAL_SURVEY_QUESTIONS,
+    score_distraction,
+)
 
 st.set_page_config(page_title="FocusWise", page_icon="🎯", layout="wide")
 
-# ---------- Tampilan responsif (HP, tablet, laptop) ----------
-st.markdown("""
-<style>
-/* Lebar konten dibatasi di layar besar agar tetap enak dibaca */
-.block-container { max-width: 1200px; padding-top: 2.5rem; padding-bottom: 3rem; }
-
-/* Tablet */
-@media (max-width: 992px) {
-  .block-container { padding-left: 1.5rem; padding-right: 1.5rem; }
-  h1 { font-size: 2.2rem !important; }
-}
-/* HP */
-@media (max-width: 640px) {
-  .block-container { padding: 1.2rem 0.9rem 2.5rem 0.9rem; }
-  h1 { font-size: 1.8rem !important; }
-  h2, h3 { font-size: 1.25rem !important; }
-  .hasil-kartu .judul { font-size: 13px !important; }
-  .hasil-kartu .nilai { font-size: 28px !important; }
-}
-/* Tombol analisis selebar kolom di HP agar mudah disentuh */
-@media (max-width: 640px) {
-  div[data-testid="stFormSubmitButton"] button { width: 100%; min-height: 3rem; }
-}
-</style>
-""", unsafe_allow_html=True)
-
-CHART_CONFIG = {"displayModeBar": False}   # sembunyikan toolbar plotly (mengganggu di layar sentuh)
-CHART_MARGIN = dict(l=30, r=30, t=60, b=30)
-
-URUTAN = ["Rendah", "Sedang", "Tinggi"]
-WARNA = {"Rendah": "#2ecc71", "Sedang": "#f39c12", "Tinggi": "#e74c3c"}
-
-DESKRIPSI = {
-    "Rendah": "Kebiasaan digitalmu tergolong sehat. Konsentrasi belajar relatif terjaga.",
-    "Sedang": "Ada beberapa kebiasaan digital yang mulai mengganggu fokus belajarmu.",
-    "Tinggi": "Pola pemakaian HP-mu berpotensi besar mengganggu konsentrasi belajar.",
-}
-
-REKOMENDASI_UMUM = {
-    "Rendah": [
-        "Pertahankan kebiasaan digitalmu yang sudah baik.",
-        "Pasang app limit sebagai pencegahan supaya tidak naik level.",
-        "Bagikan tips fokusmu ke teman yang sering terdistraksi.",
-    ],
-    "Sedang": [
-        "Matikan notifikasi aplikasi yang tidak penting.",
-        "Jauhkan HP dari meja saat belajar.",
-        "Tentukan jam bebas HP, misalnya saat sesi belajar dan sebelum tidur.",
-    ],
-    "Tinggi": [
-        "Aktifkan Do Not Disturb / Focus Mode setiap sesi belajar.",
-        "Simpan HP di ruangan lain saat belajar.",
-        "Mulai pelan-pelan: kurangi pemakaian 30 menit per hari setiap minggu.",
-    ],
-}
+st.markdown(
+    """
+    <style>
+      .block-container {max-width: 1180px; padding-top: 2rem; padding-bottom: 3rem;}
+      .hero {padding: 1.1rem 1.2rem; border-radius: 14px; background: rgba(100, 130, 180, .10);}
+      .muted {color: #6b7280; font-size: .92rem;}
+      @media (max-width: 640px) {
+        .block-container {padding: 1.2rem .85rem 2rem .85rem;}
+        h1 {font-size: 1.8rem !important;}
+      }
+      div[data-testid="stFormSubmitButton"] button {width: 100%; min-height: 3rem;}
+    </style>
+    """,
+    unsafe_allow_html=True,
+)
 
 
 @st.cache_resource
 def load_model():
-    return (joblib.load("model/scaler.pkl"),
-            joblib.load("model/kmeans.pkl"),
-            joblib.load("model/label_map.pkl"))
+    model_path = Path(MODEL_FILE)
+    map_path = Path("model/label_map.pkl")
+    if not model_path.exists() or not map_path.exists():
+        raise FileNotFoundError("Model belum tersedia. Jalankan python prepare_data.py lalu python train_model.py.")
+    return joblib.load(model_path), joblib.load(map_path)
 
 
 @st.cache_data
 def load_data():
-    return pd.read_csv("data/dataset_berlabel.csv")
+    path = Path(LABELED_FILE)
+    if not path.exists():
+        raise FileNotFoundError("Data berlabel belum tersedia. Jalankan proses persiapan dan training terlebih dahulu.")
+    return pd.read_csv(path)
 
 
-scaler, model, label_map = load_model()
-data = load_data()
+def build_recommendations(model_values, context_values):
+    recommendations = []
+    for key in FEATURE_KEYS:
+        if int(model_values[key]) >= 3:
+            recommendations.append((FEATURES[key]["name"], FEATURES[key]["tip"]))
+
+    for key, value in context_values.items():
+        if int(value) >= 3:
+            question = CONTEXT_QUESTIONS[key]
+            recommendations.append((question["name"], question["tip"]))
+
+    # Prioritaskan saran untuk jawaban dengan tingkat frekuensi paling tinggi.
+    return recommendations
+
+
+def render_selectbox(label, options, help_text, key):
+    option_labels = [item[0] for item in options]
+    selected = st.selectbox(
+        label,
+        options=option_labels,
+        index=None,
+        placeholder="Pilih jawaban...",
+        help=help_text,
+        key=key,
+    )
+    label_to_value = {option_label: value for option_label, value in options}
+    return label_to_value.get(selected)
+
+
+try:
+    model, label_map = load_model()
+    data = load_data()
+except (FileNotFoundError, ValueError) as error:
+    st.error(str(error))
+    st.code("python prepare_data.py\npython train_model.py\nstreamlit run app.py")
+    st.stop()
 
 st.title("🎯 FocusWise")
-st.caption("AI-Based Digital Distraction Detector untuk mahasiswa")
-st.write("Jawab kuesioner singkat di bawah. Hasilnya dianalisis dengan **K-Means Clustering** "
-         "untuk mengelompokkan kebiasaan digitalmu ke tingkat distraksi Rendah, Sedang, atau Tinggi.")
+st.caption("AI-Based Digital Distraction Detector")
+st.markdown(
+    f"""
+    <div class="hero">
+      <b>Kenali pola penggunaan HP yang berpotensi mengganggu fokus belajar.</b><br>
+      Jawab {TOTAL_SURVEY_QUESTIONS} pertanyaan untuk memperoleh indeks distraksi digital,
+      kategori relatif, gambaran kebiasaan saat belajar, dan saran yang lebih relevan.
+    </div>
+    """,
+    unsafe_allow_html=True,
+)
 
-# ---------- Form kuesioner ----------
-jawaban = {}
-with st.form("kuesioner"):
+st.info(
+    "Hasil FocusWise merupakan alat refleksi berdasarkan jawaban survei. Aplikasi tidak membaca aktivitas HP secara langsung dan bukan alat diagnosis klinis."
+)
+
+st.markdown("### Tentang kuesioner")
+first, second = st.columns(2)
+first.metric("Pertanyaan total", TOTAL_SURVEY_QUESTIONS)
+second.metric("Input yang digunakan model AI", len(FEATURE_KEYS))
+st.caption(
+    "Empat pertanyaan inti digunakan untuk menghitung indeks dan kategori AI karena sesuai dengan variabel dataset training. "
+    "Delapan pertanyaan tambahan digunakan untuk memahami situasi belajar dan menyesuaikan rekomendasi; "
+    "keduanya tidak dimasukkan ke model karena dataset training tidak memiliki variabel yang setara."
+)
+
+model_answers = {}
+context_answers = {}
+question_number = 1
+
+with st.form("focuswise_questionnaire"):
     st.subheader("Kuesioner Kebiasaan Digital")
-    kolom = st.columns(2)
-    for i, fitur in enumerate(DAFTAR_FITUR):
-        cfg = FITUR[fitur]
-        label_pilihan = [p[0] for p in cfg["pilihan"]]
-        with kolom[0 if i < len(DAFTAR_FITUR) // 2 else 1]:   # urutan tetap benar saat kolom menumpuk di HP
-            pilih = st.selectbox(cfg["pertanyaan"], label_pilihan, index=None,
-                                 placeholder="Pilih jawaban...", key=f"q_{fitur}")
-        jawaban[fitur] = next((p[2] for p in cfg["pilihan"] if p[0] == pilih), None)
-    kirim = st.form_submit_button("Analisis kebiasaanku", type="primary")
+    st.caption("Jawab berdasarkan kebiasaanmu dalam 7 hari terakhir agar jawaban lebih konsisten.")
 
-if kirim:
-    belum = [FITUR[f]["nama"] for f in DAFTAR_FITUR if jawaban[f] is None]
-    if belum:
-        st.warning("Lengkapi dulu semua pertanyaan. Belum diisi: " + ", ".join(belum) + ".")
+    for section_number, feature_key in enumerate(FEATURE_KEYS, start=1):
+        feature = FEATURES[feature_key]
+        st.markdown(f"#### Bagian {section_number}. {feature['short_name']}")
+        st.caption(feature["help"])
+
+        model_answers[feature_key] = render_selectbox(
+            f"{question_number}. {feature['question']}  ·  Input model AI",
+            feature["options"],
+            feature["help"],
+            key=f"core_{feature_key}",
+        )
+        question_number += 1
+
+        extra_keys = CONTEXT_QUESTIONS_BY_FEATURE[feature_key]
+        columns = st.columns(2)
+        for extra_index, context_key in enumerate(extra_keys):
+            question = CONTEXT_QUESTIONS[context_key]
+            with columns[extra_index]:
+                context_answers[context_key] = render_selectbox(
+                    f"{question_number}. {question['question']}  ·  Pertanyaan tambahan",
+                    FREQUENCY_OPTIONS,
+                    question["help"],
+                    key=f"context_{context_key}",
+                )
+            question_number += 1
+        st.divider()
+
+    submitted = st.form_submit_button("Analisis kebiasaan digital", type="primary")
+
+if submitted:
+    unanswered = []
+    for key in FEATURE_KEYS:
+        if model_answers[key] is None:
+            unanswered.append(FEATURES[key]["name"])
+    for key, value in context_answers.items():
+        if value is None:
+            unanswered.append(CONTEXT_QUESTIONS[key]["name"])
+
+    if unanswered:
+        st.warning(
+            f"Masih ada {len(unanswered)} pertanyaan yang belum dijawab. Lengkapi seluruh {TOTAL_SURVEY_QUESTIONS} pertanyaan sebelum analisis."
+        )
+        st.write(", ".join(unanswered))
         st.stop()
 
-    user = pd.DataFrame([jawaban])[DAFTAR_FITUR]
-    cluster = int(model.predict(scaler.transform(user))[0])
-    kategori = label_map[cluster]
-    warna = WARNA[kategori]
-
-    user_norm = normalisasi_df(user)
-    skor = float(skor_distraksi(user_norm).iloc[0])
+    user = pd.DataFrame([{key: int(model_answers[key]) for key in FEATURE_KEYS}], columns=FEATURE_KEYS)
+    score = float(score_distraction(user).iloc[0])
+    predicted_cluster = int(model.predict([[score]])[0])
+    category = label_map[predicted_cluster]
+    percentile = float((data["skor_distraksi"] <= score).mean() * 100)
+    color = CATEGORY_COLORS[category]
 
     st.divider()
     st.subheader("Hasil Analisis")
+    first, second, third = st.columns(3)
+    first.metric("Indeks distraksi digital", f"{score:.1f}/100")
+    second.metric("Kategori relatif", category)
+    third.metric("Persentil dataset", f"{percentile:.0f}%", help="Persentase respons pada dataset pelatihan dengan skor sama atau lebih rendah dari skormu.")
 
-    k1, k2, k3 = st.columns(3)
-    k1.markdown(
-        f"<div class='hasil-kartu' style='padding:20px;border-radius:12px;background:{warna}22;"
-        f"border:2px solid {warna};text-align:center'>"
-        f"<div class='judul' style='font-size:14px'>Tingkat Distraksi</div>"
-        f"<div class='nilai' style='font-size:34px;font-weight:700;color:{warna}'>{kategori}</div></div>",
-        unsafe_allow_html=True)
-    k2.metric("Skor distraksi (0-100)", f"{skor:.0f}")
-    pct = (data["skor_distraksi"] < skor).mean() * 100
-    k3.metric("Lebih tinggi dari", f"{pct:.0f}% responden")
-    st.info(DESKRIPSI[kategori])
-    st.caption(f"Rata-rata skor dari semua responden: berada pada skor {data['skor_distraksi'].mean():.0f}")
+    category_description = {
+        "Rendah": "Skormu berada pada kelompok rendah dalam dataset pembanding. Pertahankan pengaturan digital yang sudah membantu fokus.",
+        "Sedang": "Skormu berada pada kelompok tengah. Beberapa kebiasaan digital dapat mulai diatur agar tidak terlalu sering memecah perhatian.",
+        "Tinggi": "Skormu berada pada kelompok tinggi dalam dataset pembanding. Coba buat batas penggunaan dan kurangi gangguan saat melakukan tugas penting.",
+    }
+    st.markdown(
+        f"<div style='padding:1rem;border-radius:12px;border-left:5px solid {color};background:{color}18'>"
+        f"<b>Interpretasi: {category}</b><br>{category_description[category]}</div>",
+        unsafe_allow_html=True,
+    )
+    st.caption("Kategori adalah pengelompokan relatif terhadap dataset pelatihan, bukan ambang universal atau diagnosis.")
 
-    g1, g2 = st.columns(2)
+    profile = data.loc[data["kategori"] == category, FEATURE_KEYS].mean()
+    comparison = pd.DataFrame({
+        "Indikator": [FEATURES[key]["short_name"] for key in FEATURE_KEYS],
+        "Jawabanmu": [user.iloc[0][key] for key in FEATURE_KEYS],
+        "Rata-rata kelompok": [profile[key] for key in FEATURE_KEYS],
+    })
 
-    # Radar: profil pengguna vs rata-rata cluster
-    data_norm = normalisasi_df(data)
-    rata_cluster = data_norm[data["kategori"] == kategori].mean()
-    nama_radar = [NAMA_SINGKAT[f] for f in DAFTAR_FITUR]
-    sumbu = nama_radar + [nama_radar[0]]
-    radar = go.Figure()
-    radar.add_trace(go.Scatterpolar(
-        r=rata_cluster.tolist() + [rata_cluster.iloc[0]], theta=sumbu,
-        name=f"Rata-rata kelompok {kategori}", line_color="#95a5a6"))
-    radar.add_trace(go.Scatterpolar(
-        r=user_norm.iloc[0].tolist() + [user_norm.iloc[0, 0]], theta=sumbu,
-        name="Kamu", fill="toself", line_color=warna))
-    radar.update_layout(title="Profil kebiasaanmu", height=420,
-                        margin=dict(l=75, r=75, t=60, b=60), font=dict(size=12),
-                        polar=dict(radialaxis=dict(range=[0, 1], tickvals=[0, 0.5, 1]),
-                                   angularaxis=dict(tickfont=dict(size=11))),
-                        legend=dict(orientation="h", y=-0.1, x=0.5, xanchor="center"))
-    g1.plotly_chart(radar, config=CHART_CONFIG)
-    g1.caption("Skala 0 = distraksi rendah, 1 = distraksi tinggi.")
+    left, right = st.columns(2)
+    with left:
+        st.plotly_chart(
+            px.bar(
+                comparison.melt(id_vars="Indikator", var_name="Pembanding", value_name="Skor (0–4)"),
+                x="Indikator",
+                y="Skor (0–4)",
+                color="Pembanding",
+                barmode="group",
+                title="Profil jawaban dibanding kelompokmu",
+                range_y=[0, 4],
+            ).update_layout(margin=dict(l=15, r=15, t=60, b=70), legend=dict(orientation="h", y=-0.3)),
+            use_container_width=True,
+        )
+    with right:
+        histogram = px.histogram(
+            data,
+            x="skor_distraksi",
+            color="kategori",
+            category_orders={"kategori": CATEGORY_ORDER},
+            color_discrete_map=CATEGORY_COLORS,
+            nbins=24,
+            title="Posisi skor terhadap respons dataset",
+        )
+        histogram.add_vline(x=score, line_dash="dash", line_color="#222222", annotation_text="Skormu")
+        histogram.update_layout(xaxis_title="Indeks distraksi digital (0–100)", yaxis_title="Jumlah respons", margin=dict(l=15, r=15, t=60, b=50))
+        st.plotly_chart(histogram, use_container_width=True)
 
-    # Bar: distribusi mahasiswa per kategori
-    dist = data["kategori"].value_counts().reindex(URUTAN).fillna(0)
-    bar = go.Figure(go.Bar(x=dist.index, y=dist.values,
-                           marker_color=[WARNA[k] for k in dist.index]))
-    bar.update_layout(title="Distribusi responden per kategori", yaxis_title="Jumlah responden",
-                      height=420, margin=CHART_MARGIN)
-    bar.add_annotation(x=kategori, y=dist[kategori], text="Kamu di sini", showarrow=True,
-                       arrowhead=2, yshift=5)
-    g2.plotly_chart(bar, config=CHART_CONFIG)
-
-    # Scatter PCA: posisi pengguna di antara responden lain
-    X_all = scaler.transform(data[DAFTAR_FITUR])
-    pca = PCA(n_components=2, random_state=42).fit(X_all)
-    pts = pca.transform(X_all)
-    me = pca.transform(scaler.transform(user))
-    sc = go.Figure()
-    for kat in URUTAN:
-        m = (data["kategori"] == kat).values
-        sc.add_trace(go.Scatter(x=pts[m, 0], y=pts[m, 1], mode="markers", name=kat,
-                                marker=dict(color=WARNA[kat], opacity=0.5)))
-    sc.add_trace(go.Scatter(x=me[:, 0], y=me[:, 1], mode="markers", name="Kamu",
-                            marker=dict(size=18, color="black", symbol="star")))
-    sc.update_layout(title="Posisimu di antara responden lain (PCA 2D)",
-                     xaxis_title="Komponen 1", yaxis_title="Komponen 2",
-                     height=450, margin=CHART_MARGIN,
-                     legend=dict(orientation="h", y=-0.2, x=0.5, xanchor="center"))
-    st.plotly_chart(sc, config=CHART_CONFIG)
-
-    # Rekomendasi
-    st.subheader("💡 Rekomendasi untuk Kamu")
-    st.markdown("**Saran umum**")
-    for tip in REKOMENDASI_UMUM[kategori]:
-        st.markdown(f"- {tip}")
-
-    tinggi = [f for f in DAFTAR_FITUR if user_norm[f].iloc[0] >= 0.7]
-    if tinggi:
-        st.markdown("**Fokus pada kebiasaan yang paling mengganggu**")
-        for f in tinggi:
-            st.markdown(f"- **{FITUR[f]['nama']}**: {FITUR[f]['tips']}")
+    st.subheader("Pola tambahan saat belajar")
+    context_summary = pd.DataFrame([
+        {"Kebiasaan": CONTEXT_QUESTIONS[key]["name"], "Frekuensi (0–4)": int(value)}
+        for key, value in context_answers.items()
+    ]).sort_values("Frekuensi (0–4)", ascending=False)
+    st.plotly_chart(
+        px.bar(
+            context_summary,
+            x="Frekuensi (0–4)",
+            y="Kebiasaan",
+            orientation="h",
+            range_x=[0, 4],
+            title="Delapan kebiasaan tambahan yang kamu laporkan",
+        ).update_layout(yaxis={"categoryorder": "total ascending"}, margin=dict(l=15, r=15, t=60, b=30)),
+        use_container_width=True,
+    )
+    high_context = [
+        CONTEXT_QUESTIONS[key]["name"]
+        for key, value in context_answers.items()
+        if int(value) >= 3
+    ]
+    if high_context:
+        st.markdown("**Kebiasaan yang cukup sering muncul:**")
+        for item in high_context:
+            st.markdown(f"- {item}")
     else:
-        st.markdown("Tidak ada kebiasaan yang menonjol berlebihan. Pertahankan ya!")
+        st.success("Pada delapan pertanyaan tambahan, kamu tidak melaporkan kebiasaan yang sering atau sangat sering.")
 
-    with st.expander("Bagaimana hasil ini dihitung?"):
+    st.subheader("💡 Saran berdasarkan jawabanmu")
+    suggestions = build_recommendations(model_answers, context_answers)
+    if suggestions:
+        seen = set()
+        for title, tip in suggestions:
+            if title in seen:
+                continue
+            seen.add(title)
+            st.markdown(f"**{title}:** {tip}")
+    else:
+        st.success("Tidak ada indikator yang berada pada dua tingkat tertinggi. Pertahankan kebiasaan yang sudah berjalan baik.")
+
+    with st.expander("Bagaimana indeks dan kategori dihitung?"):
+        st.markdown(
+            """
+            1. Empat pertanyaan inti dipetakan ke skala ordinal 0–4.
+            2. Indeks dihitung dari rata-rata empat indikator inti, lalu dikonversi ke skala 0–100.
+            3. Model K-Means yang dilatih pada indeks 10.000 respons mengelompokkan skor menjadi tiga cluster.
+            4. Cluster diberi label Rendah, Sedang, dan Tinggi berdasarkan urutan pusat cluster.
+            5. Delapan pertanyaan tambahan tidak mengubah prediksi K-Means; jawaban tersebut dipakai untuk menampilkan pola dan saran yang lebih kontekstual.
+
+            Semua indikator inti diberi bobot sama. Kategori bersifat relatif terhadap dataset yang digunakan.
+            """
+        )
         st.write(
-            f"Jawabanmu diubah menjadi angka, dinormalisasi dengan StandardScaler, lalu "
-            f"dibandingkan dengan titik pusat (centroid) tiap cluster hasil K-Means "
-            f"(k = 3, dilatih dari {len(data)} responden survei). Kamu masuk ke cluster "
-            f"dengan centroid terdekat. Label Rendah/Sedang/Tinggi ditentukan dari "
-            f"rata-rata skor distraksi tiap cluster. Hasil ini adalah gambaran kebiasaan, "
-            f"bukan diagnosis kecanduan.")
+            "Dataset pelatihan merupakan survei multi-kelompok usia, bukan sampel mahasiswa Indonesia secara khusus. "
+            "Karena itu, hasil perlu divalidasi lagi dengan responden mahasiswa Indonesia sebelum dipakai untuk kesimpulan umum."
+        )
+
+with st.expander("Sumber data dan batasan penelitian"):
+    st.markdown(
+        "**Dataset utama model:** Alveera Shaikh (2026), *Mobile Usage and Productivity Impact Dataset*, "
+        "10.000 respons survei, DOI: [10.17632/thjkkj45fg.1](https://doi.org/10.17632/thjkkj45fg.1). "
+        "Dataset berisi screen time, frekuensi mengecek HP, persepsi distraksi, pengelolaan notifikasi, dan rating produktivitas."
+    )
+    st.markdown(
+        "**Referensi pendukung PMPU:** Gao dkk. (2024), *Data for developing computerized adaptive testing of problematic mobile phone use*, "
+        "DOI: [10.5281/zenodo.10625336](https://doi.org/10.5281/zenodo.10625336). "
+        "Studi tersebut mengukur problematic mobile phone use dengan beberapa instrumen psikologis berbahasa Mandarin; "
+        "konstruk ini berkaitan dengan, tetapi tidak sama dengan, distraksi digital yang diukur pada aplikasi ini."
+    )
+    st.markdown(
+        "**Batasan:** data berupa laporan diri; dataset utama mencakup beberapa kelompok usia; terdapat pola jawaban lengkap yang berulang; "
+        "empat pertanyaan inti mengikuti kategori variabel dataset; delapan pertanyaan tambahan merupakan pertanyaan kontekstual yang belum divalidasi secara psikometrik; "
+        "dan seluruh pertanyaan versi Bahasa Indonesia perlu diuji kembali pada responden lokal."
+    )

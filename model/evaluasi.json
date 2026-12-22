@@ -1,0 +1,91 @@
+{
+  "n_responses": 10000,
+  "n_features": 4,
+  "features": [
+    "durasi_layar",
+    "frekuensi_cek",
+    "persepsi_distraksi",
+    "pengelolaan_notifikasi"
+  ],
+  "model_type": "KMeans pada indeks komposit 1 dimensi (0-100)",
+  "k_final": 3,
+  "k_selection_reason": "Tiga kategori dipilih untuk interpretasi antarmuka; k=3 bukan jumlah cluster dengan silhouette tertinggi.",
+  "silhouette_k3": 0.567857799535927,
+  "ari_bootstrap_mean": 0.9895760718663124,
+  "ari_bootstrap_min": 0.6525357288770792,
+  "ari_bootstrap_p10": 1.0,
+  "bootstrap_runs": 100,
+  "spearman_score_productivity": -0.2883281285756402,
+  "spearman_p_value": 1.0250638542129098e-190,
+  "mean_productivity_by_category": {
+    "Rendah": 3.9641,
+    "Sedang": 3.4675,
+    "Tinggi": 3.1227
+  },
+  "monotonicity_combinations_tested": 625,
+  "monotonicity_violations": 0,
+  "cluster_centers_sorted": [
+    24.166333865814998,
+    46.45426645200241,
+    70.74347051840158
+  ],
+  "decision_boundaries": [
+    35.3103001589087,
+    58.59886848520199
+  ],
+  "candidate_k": [
+    {
+      "k": 2,
+      "inertia": 1129001.0435863156,
+      "silhouette": 0.5830321974574221
+    },
+    {
+      "k": 3,
+      "inertia": 578988.4087596633,
+      "silhouette": 0.567857799535927
+    },
+    {
+      "k": 4,
+      "inertia": 336674.4373610513,
+      "silhouette": 0.5931341087733939
+    },
+    {
+      "k": 5,
+      "inertia": 221458.4018744051,
+      "silhouette": 0.6209143985269058
+    },
+    {
+      "k": 6,
+      "inertia": 163903.41045729315,
+      "silhouette": 0.626992378643067
+    }
+  ],
+  "duplicate_quality_note": {
+    "source_file": "data/raw_distraction_10k.csv",
+    "source_doi": "10.17632/thjkkj45fg.1",
+    "n_responses": 10000,
+    "n_unique_full_row_patterns": 4615,
+    "repeated_full_row_excess": 5385,
+    "duplicate_policy": "Tidak dihapus; tidak tersedia ID responden untuk memastikan duplikasi pengiriman.",
+    "model_features": [
+      "durasi_layar",
+      "frekuensi_cek",
+      "persepsi_distraksi",
+      "pengelolaan_notifikasi"
+    ],
+    "excluded_from_model": [
+      "produktivitas",
+      "kelompok_usia",
+      "tujuan_utama"
+    ],
+    "missing_values_in_processed_features": 0
+  },
+  "cronbach_alpha": null,
+  "cronbach_alpha_note": "Tidak dihitung karena empat fitur adalah indikator perilaku yang berbeda, bukan butir dari satu skala psikometrik yang tervalidasi.",
+  "limitations": [
+    "Dataset pelatihan berasal dari survei multi-kelompok usia, bukan sampel mahasiswa Indonesia secara khusus.",
+    "Semua indikator merupakan laporan diri, bukan data sensor pemakaian HP.",
+    "Pola respons identik tidak dapat dipastikan sebagai duplikasi responden karena tidak tersedia ID responden.",
+    "Indeks dan kategori adalah alat refleksi relatif terhadap dataset, bukan diagnosis atau ambang klinis."
+  ]
+}

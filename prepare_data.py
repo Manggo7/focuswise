@@ -1,48 +1,81 @@
+"""Langkah 1: proses dataset 10.000 respons untuk model distraksi digital.
+
+Input : data/raw_distraction_10k.csv (Mendeley Data, DOI 10.17632/thjkkj45fg.1)
+Output: data/dataset.csv dan model/persiapan_data.json
+
+Pola jawaban identik TIDAK dihapus. Tanpa ID responden, baris dengan jawaban
+sama tidak dapat dipastikan sebagai pengiriman ganda; pola yang sama juga
+bisa diberikan oleh responden yang berbeda.
 """
-Langkah 1: ubah data survei mentah (jawaban teks) menjadi angka untuk K-Means.
-Input : data/raw.csv      (digital_wellbeing_cleaned.csv dari Mendeley Data)
-Output: data/dataset.csv
-"""
+import json
+from pathlib import Path
+
 import pandas as pd
 
-from config import DAFTAR_FITUR, FITUR, KOLOM_VALIDASI
-
-# True  = hanya responden Student usia 18+ (258 data). False = semua responden (1.222 data)
-
-FILTER_MAHASISWA = False
-
-df = pd.read_csv("data/raw.csv")
-print("Data mentah:", df.shape)
+from config import FEATURES, FEATURE_KEYS, RAW_FILE, PROCESSED_FILE, score_distraction
 
 
-def cari_kolom(prefix):
-    """Cari kolom yang diawali 'Q3.', 'Q4.', dst."""
-    cocok = [c for c in df.columns if c.startswith(prefix + ".")]
-    if len(cocok) != 1:
-        raise ValueError(f"Kolom {prefix} tidak ditemukan / ganda: {cocok}")
-    return cocok[0]
+def main():
+    raw_path = Path(RAW_FILE)
+    if not raw_path.exists():
+        raise FileNotFoundError(f"Dataset tidak ditemukan: {raw_path}")
+
+    raw = pd.read_csv(raw_path)
+    required = [item["source_column"] for item in FEATURES.values()]
+    required += ["Productivity_Rating", "Age_Group", "Main_Purpose"]
+    missing_columns = [col for col in required if col not in raw.columns]
+    if missing_columns:
+        raise ValueError(f"Kolom wajib tidak ditemukan: {missing_columns}")
+
+    processed = pd.DataFrame(index=raw.index)
+    for key, feature in FEATURES.items():
+        source_col = feature["source_column"]
+        mapped = raw[source_col].map(feature["mapping"])
+        if mapped.isna().any():
+            unknown = raw.loc[mapped.isna(), source_col].dropna().unique().tolist()
+            raise ValueError(f"Ada kategori belum dipetakan pada {source_col}: {unknown}")
+        processed[key] = mapped.astype(int)
+
+    productivity = pd.to_numeric(raw["Productivity_Rating"], errors="coerce")
+    if productivity.isna().any() or not productivity.between(1, 5).all():
+        raise ValueError("Productivity_Rating harus berisi angka 1 sampai 5.")
+
+    # Kolom berikut hanya untuk pemeriksaan/validasi deskriptif; tidak digunakan
+    # sebagai fitur model agar produktivitas tidak bocor ke proses clustering.
+    processed["produktivitas"] = productivity.astype(int)
+    processed["kelompok_usia"] = raw["Age_Group"].astype(str)
+    processed["tujuan_utama"] = raw["Main_Purpose"].astype(str)
+    processed["skor_distraksi"] = score_distraction(processed).round(4)
+
+    # Tidak membuang baris duplikat: dataset tidak menyediakan ID anonim
+    # yang dapat membedakan responden dengan pola jawaban yang sama.
+    duplicate_excess = int(raw.duplicated().sum())
+    unique_patterns = int(len(raw.drop_duplicates()))
+
+    output = Path(PROCESSED_FILE)
+    output.parent.mkdir(parents=True, exist_ok=True)
+    processed.to_csv(output, index=False)
+
+    metadata = {
+        "source_file": RAW_FILE,
+        "source_doi": "10.17632/thjkkj45fg.1",
+        "n_responses": int(len(raw)),
+        "n_unique_full_row_patterns": unique_patterns,
+        "repeated_full_row_excess": duplicate_excess,
+        "duplicate_policy": "Tidak dihapus; tidak tersedia ID responden untuk memastikan duplikasi pengiriman.",
+        "model_features": FEATURE_KEYS,
+        "excluded_from_model": ["produktivitas", "kelompok_usia", "tujuan_utama"],
+        "missing_values_in_processed_features": int(processed[FEATURE_KEYS].isna().sum().sum()),
+    }
+    Path("model").mkdir(exist_ok=True)
+    with open("model/persiapan_data.json", "w", encoding="utf-8") as file:
+        json.dump(metadata, file, ensure_ascii=False, indent=2)
+
+    print(f"Selesai: {len(processed):,} respons disimpan ke {output}")
+    print(f"Pola baris lengkap unik: {unique_patterns:,}")
+    print(f"Kemunculan ulang pola baris lengkap: {duplicate_excess:,}")
+    print("Fitur model:", ", ".join(FEATURE_KEYS))
 
 
-if FILTER_MAHASISWA:
-    kol_usia, kol_kerja = cari_kolom("Q1"), cari_kolom("Q2")
-    df = df[(df[kol_kerja] == "Student") & (df[kol_usia] != "Below 18")]
-    print("Setelah filter mahasiswa (Student, usia 18+):", df.shape)
-
-hasil = pd.DataFrame(index=df.index)
-for fitur in DAFTAR_FITUR:
-    kolom = cari_kolom(FITUR[fitur]["prefix"])
-    peta = {asli: nilai for _, asli, nilai in FITUR[fitur]["pilihan"]}
-    hasil[fitur] = df[kolom].map(peta)
-    tak_terpetakan = df.loc[hasil[fitur].isna(), kolom].unique()
-    if len(tak_terpetakan) > 0:
-        raise ValueError(f"Jawaban belum dipetakan di {fitur}: {tak_terpetakan}")
-
-# Q14 disimpan hanya untuk validasi hasil cluster, bukan untuk training
-hasil["wellbeing_asli"] = df[cari_kolom(KOLOM_VALIDASI)]
-
-hasil = hasil.dropna().reset_index(drop=True)
-hasil.to_csv("data/dataset.csv", index=False)
-
-print("\nDataset siap:", hasil.shape)
-print(hasil[DAFTAR_FITUR].describe().round(2).to_string())
-print("\nTersimpan di data/dataset.csv")
+if __name__ == "__main__":
+    main()

@@ -1,0 +1,20 @@
+{
+  "source_file": "data/raw_distraction_10k.csv",
+  "source_doi": "10.17632/thjkkj45fg.1",
+  "n_responses": 10000,
+  "n_unique_full_row_patterns": 4615,
+  "repeated_full_row_excess": 5385,
+  "duplicate_policy": "Tidak dihapus; tidak tersedia ID responden untuk memastikan duplikasi pengiriman.",
+  "model_features": [
+    "durasi_layar",
+    "frekuensi_cek",
+    "persepsi_distraksi",
+    "pengelolaan_notifikasi"
+  ],
+  "excluded_from_model": [
+    "produktivitas",
+    "kelompok_usia",
+    "tujuan_utama"
+  ],
+  "missing_values_in_processed_features": 0
+}

@@ -1,118 +1,136 @@
-import numpy as np
+import json
+from pathlib import Path
+
 import pandas as pd
-import plotly.graph_objects as go
+import plotly.express as px
 import streamlit as st
-from sklearn.cluster import KMeans
-from sklearn.metrics import adjusted_rand_score, silhouette_score
-from sklearn.preprocessing import StandardScaler
+
+from config import CATEGORY_COLORS, CATEGORY_ORDER, FEATURES, FEATURE_KEYS
 
 st.set_page_config(page_title="Validasi Model - FocusWise", page_icon="📊", layout="wide")
 
-st.markdown("""
-<style>
-.block-container { max-width: 1200px; padding-top: 2.5rem; padding-bottom: 3rem; }
-@media (max-width: 992px) { .block-container { padding-left: 1.5rem; padding-right: 1.5rem; } }
-@media (max-width: 640px) { .block-container { padding: 1.2rem 0.9rem 2.5rem 0.9rem; }
-  h1 { font-size: 1.8rem !important; } }
-</style>
-""", unsafe_allow_html=True)
+st.title("📊 Validasi Model FocusWise")
+st.caption("Evaluasi model clustering dan keterbatasan dataset. Kuesioner aplikasi memiliki 12 pertanyaan: 4 pertanyaan inti sebagai input model dan 8 pertanyaan tambahan untuk insight/rekomendasi, bukan input training.")
 
-CHART_CONFIG = {"displayModeBar": False}
-URUTAN = ["Rendah", "Sedang", "Tinggi"]
-WARNA = {"Rendah": "#2ecc71", "Sedang": "#f39c12", "Tinggi": "#e74c3c"}
-FITUR = ["Daily_Screen_Time", "Daily_Check_Frequency", "Distraction_Level", "Notification_Management"]
-NAMA = {"Daily_Screen_Time": "Durasi layar", "Daily_Check_Frequency": "Frekuensi cek HP",
-        "Distraction_Level": "Distraksi dirasakan", "Notification_Management": "Notifikasi menyala"}
-
-FILE_PEMBANDING = "perbandingan/dataset_10k_berlabel_lengkap.csv"
-FILE_UTAMA = "data/dataset_berlabel.csv"
-
-
-@st.cache_data
-def muat():
-    try:
-        return pd.read_csv(FILE_PEMBANDING), pd.read_csv(FILE_UTAMA)
-    except FileNotFoundError:
-        return None, None
-
-
-@st.cache_data
-def ukur_stabilitas(df):
-    X = StandardScaler().fit_transform(df[FITUR])
-    ref = KMeans(n_clusters=3, random_state=42, n_init=10).fit(X).labels_
-    sil = silhouette_score(X, ref, sample_size=5000, random_state=42)
-    ari = [adjusted_rand_score(ref, KMeans(n_clusters=3, random_state=s, n_init=10).fit(X).labels_)
-           for s in range(1, 11)]
-    return sil, float(np.mean(ari)), float(np.min(ari))
-
-
-st.title("📊 Validasi Model")
-st.caption("Pengujian model FocusWise dengan dataset independen")
-
-pembanding, utama = muat()
-if pembanding is None:
-    st.warning("Data validasi belum tersedia. Jalankan `bandingkan_10k_lengkap.py` terlebih dahulu "
-               f"agar file `{FILE_PEMBANDING}` terbentuk, dan pastikan file itu ikut di-upload.")
+metrics_path = Path("model/evaluasi.json")
+prep_path = Path("model/persiapan_data.json")
+labels_path = Path("data/dataset_berlabel.csv")
+if not metrics_path.exists() or not labels_path.exists():
+    st.error("File evaluasi belum tersedia. Jalankan prepare_data.py dan train_model.py terlebih dahulu.")
     st.stop()
 
-st.write("Model utama FocusWise dilatih dari **%s responden** (Digital Wellbeing and Screen-Time Habits Survey). "
-         "Untuk menguji apakah pola kebiasaan yang ditemukan konsisten, pendekatan yang sama diterapkan pada "
-         "dataset independen berisi **%s respons** (Mobile Usage and Productivity Impact Dataset). "
-         "Kolom produktivitas pada dataset ini **tidak dipakai untuk clustering**, hanya untuk memeriksa hasilnya."
-         % (f"{len(utama):,}".replace(",", "."), f"{len(pembanding):,}".replace(",", ".")))
-
-sil, ari_rata, ari_min = ukur_stabilitas(pembanding)
-rho = pembanding["skor_distraksi"].corr(pembanding["produktivitas"], method="spearman")
-prod = pembanding.groupby("kategori")["produktivitas"].mean().reindex(URUTAN)
+metrics = json.loads(metrics_path.read_text(encoding="utf-8"))
+prep = json.loads(prep_path.read_text(encoding="utf-8")) if prep_path.exists() else {}
+data = pd.read_csv(labels_path)
 
 m1, m2, m3, m4 = st.columns(4)
-m1.metric("Jumlah data validasi", f"{len(pembanding):,}".replace(",", "."))
-m2.metric("Silhouette (k=3)", f"{sil:.3f}")
-m3.metric("Stabilitas cluster (ARI)", f"{ari_rata:.3f}", help="1,0 = hasil identik di semua percobaan acak")
-m4.metric("Korelasi distraksi vs produktivitas", f"{rho:+.3f}", help="Negatif = makin terdistraksi, makin kurang produktif")
+m1.metric("Jumlah respons", f"{metrics['n_responses']:,}".replace(",", "."))
+m2.metric("Silhouette (k=3)", f"{metrics['silhouette_k3']:.3f}", help="Kualitas pemisahan cluster pada indeks komposit 0–100.")
+m3.metric("ARI bootstrap rata-rata", f"{metrics['ari_bootstrap_mean']:.3f}", help="Konsistensi hasil cluster saat model dilatih ulang pada sampel bootstrap.")
+m4.metric("Korelasi dengan produktivitas", f"{metrics['spearman_score_productivity']:+.3f}", help="Korelasi Spearman antara indeks distraksi dan rating produktivitas; nilai negatif berarti skor distraksi lebih tinggi cenderung berasosiasi dengan produktivitas lebih rendah.")
 
-g1, g2 = st.columns(2)
+st.subheader("Distribusi kategori")
+distribution = (
+    data["kategori"].value_counts()
+    .reindex(CATEGORY_ORDER)
+    .fillna(0)
+    .astype(int)
+    .rename_axis("Kategori")
+    .reset_index(name="Jumlah respons")
+)
+left, right = st.columns(2)
+with left:
+    fig = px.bar(
+        distribution,
+        x="Kategori",
+        y="Jumlah respons",
+        color="Kategori",
+        color_discrete_map=CATEGORY_COLORS,
+        text="Jumlah respons",
+        title="Jumlah respons per kategori",
+        category_orders={"Kategori": CATEGORY_ORDER},
+    )
+    fig.update_layout(showlegend=False, margin=dict(l=15, r=15, t=60, b=25))
+    st.plotly_chart(fig, use_container_width=True)
+with right:
+    productivity = (
+        data.groupby("kategori")["produktivitas"]
+        .mean()
+        .reindex(CATEGORY_ORDER)
+        .rename_axis("Kategori")
+        .reset_index(name="Rata-rata produktivitas")
+    )
+    fig = px.bar(
+        productivity,
+        x="Kategori",
+        y="Rata-rata produktivitas",
+        color="Kategori",
+        color_discrete_map=CATEGORY_COLORS,
+        text=productivity["Rata-rata produktivitas"].map(lambda value: f"{value:.2f}"),
+        title="Rata-rata produktivitas per kategori (skala 1–5)",
+        category_orders={"Kategori": CATEGORY_ORDER},
+    )
+    fig.update_yaxes(range=[1, 5])
+    fig.update_layout(showlegend=False, margin=dict(l=15, r=15, t=60, b=25))
+    st.plotly_chart(fig, use_container_width=True)
 
-bar = go.Figure(go.Bar(x=prod.index, y=prod.values, marker_color=[WARNA[k] for k in prod.index],
-                       text=[f"{v:.2f}" for v in prod.values], textposition="outside"))
-bar.update_layout(title="Rata-rata produktivitas per kategori (skala 1-5)", yaxis=dict(range=[1, 5]),
-                  yaxis_title="Produktivitas", height=400, margin=dict(l=30, r=30, t=60, b=30))
-g1.plotly_chart(bar, config=CHART_CONFIG)
-g1.caption(f"Selisih Rendah vs Tinggi: {prod['Rendah'] - prod['Tinggi']:+.2f} poin dari skala 1-5.")
+st.subheader("Profil indikator pada setiap kategori")
+profile = data.groupby("kategori")[FEATURE_KEYS].mean().reindex(CATEGORY_ORDER)
+profile = profile.rename(columns={key: FEATURES[key]["short_name"] for key in FEATURE_KEYS})
+profile_long = profile.reset_index().melt(id_vars="kategori", var_name="Indikator", value_name="Rata-rata skala 0–4")
+fig = px.bar(
+    profile_long,
+    x="Indikator",
+    y="Rata-rata skala 0–4",
+    color="kategori",
+    barmode="group",
+    color_discrete_map=CATEGORY_COLORS,
+    category_orders={"kategori": CATEGORY_ORDER},
+    title="Rata-rata fitur berdasarkan kategori",
+)
+fig.update_yaxes(range=[0, 4])
+fig.update_layout(margin=dict(l=15, r=15, t=60, b=70), legend_title="Kategori")
+st.plotly_chart(fig, use_container_width=True)
 
-norm = (pembanding[FITUR] - pembanding[FITUR].min()) / (pembanding[FITUR].max() - pembanding[FITUR].min())
-profil = norm.groupby(pembanding["kategori"]).mean().reindex(URUTAN)
-fig = go.Figure()
-for kat in URUTAN:
-    fig.add_trace(go.Bar(x=[NAMA[f] for f in FITUR], y=profil.loc[kat].values, name=kat,
-                         marker_color=WARNA[kat]))
-fig.update_layout(title="Profil fitur per kategori (0 = rendah, 1 = tinggi)", barmode="group",
-                  yaxis=dict(range=[0, 1]), height=400, margin=dict(l=30, r=30, t=60, b=30),
-                  legend=dict(orientation="h", y=-0.2, x=0.5, xanchor="center"))
-g2.plotly_chart(fig, config=CHART_CONFIG)
+st.subheader("Uji kandidat jumlah cluster")
+candidates = pd.DataFrame(metrics["candidate_k"])
+candidates["dipakai"] = candidates["k"].eq(metrics["k_final"])
+st.dataframe(candidates, hide_index=True, use_container_width=True)
+bounds = metrics.get("decision_boundaries", [])
+if len(bounds) == 2:
+    st.caption(f"Batas keputusan hasil training: Rendah/Sedang ≈ {bounds[0]:.1f}; Sedang/Tinggi ≈ {bounds[1]:.1f} pada indeks 0–100.")
 
-pu = utama["kategori"].value_counts(normalize=True).reindex(URUTAN) * 100
-pp = pembanding["kategori"].value_counts(normalize=True).reindex(URUTAN) * 100
-kom = go.Figure()
-kom.add_trace(go.Bar(x=URUTAN, y=pu.values, name="Data utama", marker_color="#3498db"))
-kom.add_trace(go.Bar(x=URUTAN, y=pp.values, name="Data validasi", marker_color="#95a5a6"))
-kom.update_layout(title="Proporsi responden per kategori (%)", barmode="group", height=380,
-                  margin=dict(l=30, r=30, t=60, b=30),
-                  legend=dict(orientation="h", y=-0.2, x=0.5, xanchor="center"))
-st.plotly_chart(kom, config=CHART_CONFIG)
+st.warning(
+    "k=3 dipilih agar antarmuka memiliki tiga kategori yang mudah dipahami. "
+    "Nilai silhouette tertinggi pada daftar kandidat dapat berada pada k yang lebih besar; "
+    "jadi k=3 adalah keputusan desain/interpretasi, bukan klaim jumlah cluster paling optimal secara statistik."
+)
 
-st.subheader("Kesimpulan dan keterbatasan")
+st.subheader("Pemeriksaan kualitas data")
+q1, q2, q3 = st.columns(3)
+q1.metric("Pola baris lengkap unik", f"{prep.get('n_unique_full_row_patterns', 0):,}".replace(",", "."))
+q2.metric("Kemunculan ulang pola", f"{prep.get('repeated_full_row_excess', 0):,}".replace(",", "."))
+q3.metric("Kombinasi diuji untuk monotonisitas", f"{metrics['monotonicity_combinations_tested']:,}".replace(",", "."))
+st.caption(
+    f"Pelanggaran monotonisitas: {metrics['monotonicity_violations']}. "
+    "Baris dengan pola jawaban sama tidak dihapus karena file sumber tidak menyediakan ID responden; "
+    "kemiripan jawaban belum membuktikan pengiriman ganda."
+)
+
+st.subheader("Interpretasi dan batasan")
 st.markdown(
-    f"- **Searah:** rata-rata produktivitas menurun dari kategori Rendah ke Tinggi, dan cluster cukup stabil "
-    f"(ARI rata-rata {ari_rata:.2f}, terendah {ari_min:.2f}).\n"
-    f"- **Efeknya kecil:** selisih produktivitas Rendah vs Tinggi hanya {prod['Rendah'] - prod['Tinggi']:.2f} poin, "
-    f"dan nilai silhouette ({sil:.2f}) menunjukkan batas antar kelompok tidak tegas.\n"
-    "- **Karakter kelompok berbeda antar dataset:** pada data validasi, kelompok Sedang terutama dibentuk oleh "
-    "kebiasaan membiarkan notifikasi menyala, bukan oleh durasi pemakaian.\n"
-    "- **Data survei bersifat laporan sendiri:** jawaban distraksi dan produktivitas sama-sama subjektif sehingga "
-    "hubungannya dapat terdongkrak.\n"
-    "- Hasil ini adalah **dukungan terbatas**, bukan bukti akurasi model, dan bukan diagnosis kecanduan.")
+    f"""
+    - **Pemisahan cluster:** silhouette untuk k=3 adalah **{metrics['silhouette_k3']:.3f}** pada indeks komposit satu dimensi. Nilai ini mengukur pemisahan kelompok pada skor yang dibentuk dari empat indikator, bukan pada data sensor atau perilaku HP secara langsung.
+    - **Stabilitas:** ARI bootstrap rata-rata **{metrics['ari_bootstrap_mean']:.3f}**; nilai terendah pada 100 pengulangan **{metrics['ari_bootstrap_min']:.3f}**. ARI adalah ukuran kesesuaian pengelompokan, bukan akurasi prediksi terhadap label ahli.
+    - **Hubungan dengan produktivitas:** korelasi Spearman **{metrics['spearman_score_productivity']:+.3f}**. Hubungan ini bersifat asosiasi, bukan bukti sebab-akibat.
+    - **Konsistensi internal:** Cronbach's Alpha tidak dihitung karena empat fitur (durasi, frekuensi cek, persepsi distraksi, dan pengaturan notifikasi) merupakan indikator perilaku yang berbeda, bukan butir dari satu skala psikometrik.
+    - **Generalisasi:** dataset pelatihan adalah survei multi-kelompok usia dan bukan sampel khusus mahasiswa Indonesia. Perlu pengumpulan serta validasi lokal sebelum hasil dipakai untuk kesimpulan populasi mahasiswa.
+    - **Instrumen:** pertanyaan aplikasi merupakan terjemahan/adaptasi ringkas dari kategori survei. Belum ada validasi psikometrik versi Bahasa Indonesia.
+    - **Jenis data:** seluruh data berupa laporan diri; aplikasi tidak memantau screen time atau notifikasi dari perangkat pengguna.
+    """
+)
 
-with st.expander("Sumber data validasi"):
-    st.write("Shaikh, A. (2026). Mobile usage and productivity impact dataset. Mendeley Data, V1. "
-             "DOI: 10.17632/thjkkj45fg.1. Lisensi CC BY 4.0.")
+st.caption(
+    "Dataset utama: Shaikh (2026), Mobile Usage and Productivity Impact Dataset, "
+    "DOI 10.17632/thjkkj45fg.1 (CC BY 4.0)."
+)
