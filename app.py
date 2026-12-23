@@ -171,6 +171,8 @@ with st.container(border=True):
 
     submitted = st.button("Analisis kebiasaan digital", type="primary", key="tombol_analisis", use_container_width=True)
 
+    st.caption("Jawaban disimpan secara anonim.")
+
 if submitted:
     unanswered = []
     for key in FEATURE_KEYS:
