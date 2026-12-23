@@ -1,4 +1,5 @@
 import json
+import uuid
 from pathlib import Path
 
 import joblib
@@ -19,6 +20,7 @@ from config import (
     TOTAL_SURVEY_QUESTIONS,
     score_distraction,
 )
+from simpan_data import simpan_isian
 
 st.set_page_config(page_title="FocusWise", page_icon="🎯", layout="wide")
 
@@ -166,6 +168,7 @@ with st.container(border=True):
             question_number += 1
         st.divider()
 
+
     submitted = st.button("Analisis kebiasaan digital", type="primary", key="tombol_analisis", use_container_width=True)
 
 if submitted:
@@ -199,6 +202,11 @@ if "hasil_analisis" in st.session_state:
     category = label_map[predicted_cluster]
     percentile = float((data["skor_distraksi"] <= score).mean() * 100)
     color = CATEGORY_COLORS[category]
+
+    # Disimpan setiap kali tombol analisis diklik.
+    if submitted:
+        id_sesi = st.session_state.setdefault("id_sesi", str(uuid.uuid4()))
+        simpan_isian(id_sesi, model_answers, context_answers, score, category)
 
     st.divider()
     st.subheader("Hasil Analisis")
